@@ -32,13 +32,39 @@ export default function BeatSequencer() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
 
-  // Initialize audio context
+  // Initialize audio context (iOS requires user interaction first)
   useEffect(() => {
-    audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
+    // Create audio context but don't start it yet (iOS requirement)
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+    audioContextRef.current = new AudioContextClass()
+    
+    // iOS requires audio context to be resumed after user interaction
+    const resumeAudio = async () => {
+      if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
+        try {
+          await audioContextRef.current.resume()
+        } catch (error) {
+          console.error('Error resuming audio context:', error)
+        }
+      }
+    }
+    
+    // Resume on first user interaction
+    const handleFirstInteraction = () => {
+      resumeAudio()
+      document.removeEventListener('touchstart', handleFirstInteraction)
+      document.removeEventListener('click', handleFirstInteraction)
+    }
+    
+    document.addEventListener('touchstart', handleFirstInteraction, { once: true })
+    document.addEventListener('click', handleFirstInteraction, { once: true })
+    
     return () => {
       if (audioContextRef.current) {
         audioContextRef.current.close()
       }
+      document.removeEventListener('touchstart', handleFirstInteraction)
+      document.removeEventListener('click', handleFirstInteraction)
     }
   }, [])
 
@@ -100,9 +126,16 @@ export default function BeatSequencer() {
     })
   }, [])
 
-  const handlePlayPause = () => {
-    if (audioContextRef.current?.state === 'suspended') {
-      audioContextRef.current.resume()
+  const handlePlayPause = async () => {
+    // iOS requires audio context to be resumed on user interaction
+    if (audioContextRef.current) {
+      if (audioContextRef.current.state === 'suspended') {
+        try {
+          await audioContextRef.current.resume()
+        } catch (error) {
+          console.error('Error resuming audio context:', error)
+        }
+      }
     }
     setIsPlaying(!isPlaying)
   }
